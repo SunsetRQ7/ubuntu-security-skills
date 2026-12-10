@@ -1,0 +1,33 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests (offline)
+        run: python3 -m unittest discover -s tests -v
+      - name: Live tracker shape test
+        env:
+          UCT_LIVE: "1"
+        run: python3 -m unittest discover -s tests -v -k Live
+      - name: Version comparison against dpkg on this runner
+        run: python3 tests/crosscheck_real_versions.py
+      - name: Run the tool for real
+        run: |
+          python3 skills/ubuntu-cve-triage/scripts/ubuntu_cve_triage.py --facts
+          rc=0
+          python3 skills/ubuntu-cve-triage/scripts/ubuntu_cve_triage.py CVE-2024-3094 --debug || rc=$?
+          echo "exit code $rc"
+          test "$rc" -ne 2 && test "$rc" -le 20

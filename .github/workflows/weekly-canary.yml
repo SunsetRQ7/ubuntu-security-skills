@@ -1,0 +1,28 @@
+name: weekly-canary
+
+# Catches the tracker changing under us: runs the live checks once a week.
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  canary:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tracker response still has the shape we read
+        env:
+          UCT_LIVE: "1"
+        run: python3 -m unittest discover -s tests -v -k Live
+      - name: Tool still answers for a known CVE
+        run: |
+          tool=skills/ubuntu-cve-triage/scripts/ubuntu_cve_triage.py
+          rc=0
+          python3 "$tool" CVE-2024-3094 --json > out.json || rc=$?
+          echo "exit code $rc"
+          python3 -c "import json; d = json.load(open('out.json')); print(d['verdict'])"
+          test "$rc" -ne 2 && test "$rc" -le 20
